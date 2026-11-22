@@ -24,6 +24,7 @@ from app.wallpaper_service import (
     WALLPAPER_DIR,
     ALLOWED_EXTENSIONS,
     MAX_FILE_SIZE,
+    describe_bad_image_response,
     find_latest_history_for_source,
     get_wallpaper_config,
     is_valid_image,
@@ -270,7 +271,9 @@ async def proxy_wallpaper(
                     },
                 )
             else:
-                raise HTTPException(status_code=502, detail="壁纸源返回无效数据")
+                detail = describe_bad_image_response(resp)
+                logger.warning(f"[壁纸] 代理下载失败：{detail}")
+                raise HTTPException(status_code=502, detail=f"壁纸源没有返回图片：{detail}")
     except httpx.RequestError as e:
         logger.warning(f"壁纸代理请求失败: {e}")
         raise HTTPException(status_code=502, detail=f"壁纸代理失败: {str(e)}")
