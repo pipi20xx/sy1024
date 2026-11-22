@@ -347,7 +347,7 @@ onUnmounted(() => {
               <v-list-item
                 prepend-icon="mdi-wallpaper"
                 title="壁纸管理"
-                subtitle="API / 上传 / 自定义 URL"
+                subtitle="电脑端 / 移动端 · API / 上传 / 自定义 URL"
                 @click="showWallpaperDialog = true"
               />
               <v-list-item
