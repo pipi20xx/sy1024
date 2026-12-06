@@ -129,7 +129,7 @@ class FileOpsMixin:
             return False, f"锁定名称操作失败: {e}"
 
     async def update_patch_name(self, item_type: str, item_id: str, new_name: str) -> Tuple[bool, str]:
-        """直接更新 patches 文件中的名称字段，不需要 Override 有主 JSON。"""
+        """直接更新 patches 文件中的名称字段；文件不存在时自动创建，不需要 Override 有主 JSON。"""
         log_audit("编辑", "开始", f"开始更新 Patches 名称: {item_type}/{item_id}")
         override_path = self._get_cache_path_for_source(SOURCE_OVERRIDE)
         if not override_path:
@@ -145,19 +145,24 @@ class FileOpsMixin:
         patches_dir = os.path.join(override_dir, "patches")
         patch_file_path = os.path.join(patches_dir, main_json_filename)
 
-        if not os.path.isfile(patch_file_path):
-            return False, "Patches 文件不存在，请先使用「锁定名称」。"
-
         try:
             def _update():
-                with open(patch_file_path, "r", encoding="utf-8") as f:
-                    patch_data = json.load(f)
+                patch_existed = os.path.isfile(patch_file_path)
+                patch_data = {}
+                if patch_existed:
+                    with open(patch_file_path, "r", encoding="utf-8") as f:
+                        loaded = json.load(f)
+                    if isinstance(loaded, dict):
+                        patch_data = loaded
                 patch_data[name_key] = new_name
                 patch_store.write_json(patch_file_path, patch_data)
+                return patch_existed
 
-            await asyncio.to_thread(_update)
+            patch_existed = await asyncio.to_thread(_update)
             await self.scanner_service._refresh_item_in_db(item_type, item_id)
-            return True, f"已将名称更新为 '{new_name}'。"
+            if patch_existed:
+                return True, f"已将名称更新为 '{new_name}'。"
+            return True, f"已创建 patches 文件并写入名称 '{new_name}'。"
         except Exception as e:
             log_audit("编辑", "失败", f"更新 Patches 名称失败 for {item_type}/{item_id}: {e}", level="ERROR")
             return False, f"更新 Patches 名称失败: {e}"

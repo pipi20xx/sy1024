@@ -327,9 +327,9 @@ async def lock_name(item_type: str, item_id: str, request: LockNameRequest):
         raise HTTPException(status_code=400, detail=message)
     return JSONResponse(status_code=200, content={"message": message, "success": True, "updated_details": await globals.service.editor_service.get_item_full_details(item_type, item_id)})
 
-@router.put("/api/items/{item_type}/{item_id}/patch-name", summary="更新 Patches 中的名称")
+@router.put("/api/items/{item_type}/{item_id}/patch-name", summary="更新/创建 Patches 中的名称")
 async def update_patch_name(item_type: str, item_id: str, request: Request):
-    """直接更新 patches 文件中的名称字段，不需要 Override 有主 JSON。"""
+    """直接更新 patches 文件中的名称字段；文件不存在时自动创建，不需要 Override 有主 JSON。"""
     try:
         data = await request.json()
         new_name = str(data.get("name", "")).strip()
