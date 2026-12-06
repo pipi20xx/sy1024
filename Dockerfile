@@ -9,8 +9,8 @@ FROM ${BASE_PREFIX}node:22-slim AS frontend-builder
 
 WORKDIR /frontend_src
 
-# npm 源：默认官方源；国内线路慢时用 --build-arg NPM_REGISTRY=https://registry.npmmirror.com 切换
-ARG NPM_REGISTRY=""
+# npm 源：默认使用 npmmirror 镜像；需要官方源时用 --build-arg NPM_REGISTRY=https://registry.npmjs.org 覆盖
+ARG NPM_REGISTRY="https://registry.npmmirror.com"
 RUN if [ -n "${NPM_REGISTRY}" ]; then npm config set registry ${NPM_REGISTRY}; fi
 
 # 复制依赖描述文件
@@ -33,9 +33,9 @@ FROM ${BASE_PREFIX}python:3.11-slim
 
 WORKDIR /app
 
-# APT 源：默认官方源（走 CDN，通常比镜像站快）；国内线路慢时再切镜像站：
-#   --build-arg APT_MIRROR=mirrors.aliyun.com   （或 mirrors.tuna.tsinghua.edu.cn 等）
-ARG APT_MIRROR=""
+# APT 源：默认使用阿里云镜像（国内稳定）；需要官方源时用 --build-arg APT_MIRROR=deb.debian.org 覆盖
+#   --build-arg APT_MIRROR=mirrors.tuna.tsinghua.edu.cn   （或 mirrors.ustc.edu.cn 等）
+ARG APT_MIRROR="mirrors.aliyun.com"
 RUN if [ -n "${APT_MIRROR}" ]; then \
         sed -i -e "s/deb.debian.org/${APT_MIRROR}/g" \
                -e "s/security.debian.org/${APT_MIRROR}/g" \
@@ -53,8 +53,8 @@ RUN useradd --create-home appuser
 # 先复制依赖列表，利用层缓存
 COPY app/requirements.txt .
 
-# Python 依赖：默认官方 PyPI；走内网/镜像源时用 --build-arg PIP_INDEX_URL 覆盖
-ARG PIP_INDEX_URL=""
+# Python 依赖：默认使用清华 PyPI 镜像；需要官方源时用 --build-arg PIP_INDEX_URL=https://pypi.org/simple 覆盖
+ARG PIP_INDEX_URL="https://pypi.tuna.tsinghua.edu.cn/simple"
 RUN if [ -n "${PIP_INDEX_URL}" ]; then \
         pip install --no-cache-dir -r requirements.txt -i ${PIP_INDEX_URL}; \
     else \
