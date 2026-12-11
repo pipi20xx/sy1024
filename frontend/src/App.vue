@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { ref, watch, computed, defineAsyncComponent } from 'vue'
+import { ref, watch, computed, onMounted, nextTick, defineAsyncComponent } from 'vue'
 import { useRoute } from 'vue-router'
 import { useTheme } from 'vuetify'
 import { useThemeStore, useSystemStore, useAiStore } from '@/stores'
 import { useGlassWallpaper } from '@/glass'
+import { RouteProgressBar } from '@/components/common'
 import { applyStoredThemeCustomizerAppearance, useThemeCustomizer } from '@/composables/useThemeCustomizer'
 import {
   isChromiumFixedShellBackplateBrowser,
@@ -272,6 +273,22 @@ watch(isLoggedIn, (loggedIn) => {
     systemStore.disconnect()
   }
 }, { immediate: true })
+
+// ── 启动屏移除 ──
+// index.html 在首帧前即渲染 #loading-bg 启动屏，避免「白屏 → 内容」的突兀；
+// 应用挂载并完成一次绘制后淡出移除。index.html 另有 5s 兜底强制移除。
+onMounted(() => {
+  nextTick(() => {
+    window.requestAnimationFrame(() => {
+      const el = document.getElementById('loading-bg')
+      if (el) {
+        el.classList.add('loading-complete')
+        window.setTimeout(() => el.remove(), 200)
+      }
+      document.documentElement.removeAttribute('data-launch-loading')
+    })
+  })
+})
 </script>
 
 <template>
@@ -327,6 +344,8 @@ watch(isLoggedIn, (loggedIn) => {
       :pending-wallpaper-revision="glass.pendingWallpaperRevision.value"
       :activate-wallpaper-revision="glass.activateWallpaperRevision.value"
     />
+    <!-- 全局路由切换顶部进度条 -->
+    <RouteProgressBar />
     <!-- 页面内容 -->
     <router-view />
   </div>

@@ -140,6 +140,9 @@ function handleClose() {
                 rounded="sm"
                 class="mr-3 flex-shrink-0"
               >
+                <template #placeholder>
+                  <v-skeleton-loader type="image" />
+                </template>
                 <template #error>
                   <div class="d-flex align-center justify-center fill-height bg-surface-variant">
                     <v-icon size="14" color="grey-lighten-1">mdi-image-off</v-icon>

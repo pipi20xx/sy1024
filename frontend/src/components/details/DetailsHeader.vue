@@ -87,6 +87,9 @@ function goToCollection(filename: string) {
           cover
           rounded="xl"
         >
+          <template #placeholder>
+            <v-skeleton-loader type="image" />
+          </template>
           <template #error>
             <v-sheet class="d-flex align-center justify-center fill-height rounded-xl">
               <v-icon size="40" color="grey">mdi-filmstrip</v-icon>

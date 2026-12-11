@@ -10,6 +10,7 @@ import SpecifyScrapeModal from '@/components/home/SpecifyScrapeModal.vue'
 import { triggerScan, getScanStatus, importOverrideZip } from '@/api/system'
 import { useNotification, useConfirm } from '@/composables'
 import type { WorkflowTask } from '@/api/workflow'
+import LoadingBanner from '@/components/common/LoadingBanner.vue'
 
 const itemStore = useItemStore()
 const systemStore = useSystemStore()
@@ -402,10 +403,9 @@ async function handleExecuteWorkflow() {
     <!-- 媒体网格 -->
     <MediaGrid :items="itemStore.items" />
 
-    <!-- 加载中 -->
-    <div v-if="itemStore.isLoading" class="text-center pa-6">
-      <v-progress-circular indeterminate color="primary" size="48" />
-      <p class="mt-2 text-medium-emphasis">加载中...</p>
+    <!-- 加载中：波浪点动画 -->
+    <div v-if="itemStore.isLoading" class="am-fade-in">
+      <LoadingBanner text="正在加载媒体库…" />
     </div>
 
     <!-- 加载失败 -->

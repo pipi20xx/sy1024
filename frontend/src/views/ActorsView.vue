@@ -12,6 +12,7 @@ import {
   type ActorItem,
 } from '@/api/actors'
 import { useNotification, useConfirm, useInfiniteScroll } from '@/composables'
+import LoadingBanner from '@/components/common/LoadingBanner.vue'
 
 const store = useActorStore()
 const router = useRouter()
@@ -242,10 +243,9 @@ async function handleConfirmMerge() {
       <span class="text-caption text-medium-emphasis">共 {{ totalCount }} 个</span>
     </div>
 
-    <!-- 加载中 -->
-    <div v-if="store.loading && !store.actors.length" class="text-center pa-8">
-      <v-progress-circular indeterminate color="primary" size="40" />
-      <p class="mt-3 text-medium-emphasis">加载中...</p>
+    <!-- 加载中：波浪点动画 -->
+    <div v-if="store.loading && !store.actors.length" class="am-fade-in">
+      <LoadingBanner text="正在加载演员…" />
     </div>
 
     <!-- 演员卡片网格（海报样式） -->
@@ -276,6 +276,9 @@ async function handleConfirmMerge() {
             cover
             class="flex-grow-0 poster-rounded"
           >
+            <template #placeholder>
+              <v-skeleton-loader type="image" />
+            </template>
             <template #error>
               <div class="d-flex align-center justify-center fill-height bg-surface-variant">
                 <v-icon size="56" color="grey-lighten-1">mdi-account</v-icon>

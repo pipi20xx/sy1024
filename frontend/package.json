@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "lint": "eslint . --fix",
     "format": "prettier --write .",
+    "check:icons": "node scripts/check-icons.mjs",
     "analyze": "vite build --mode analyze"
   },
   "dependencies": {

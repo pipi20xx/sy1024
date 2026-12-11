@@ -10,6 +10,7 @@ import {
   type DiffItem,
 } from '@/api/tmdbBgmMapping'
 import { useNotification, useConfirm, useInfiniteScroll } from '@/composables'
+import LoadingBanner from '@/components/common/LoadingBanner.vue'
 
 const store = useTmdbBgmMappingStore()
 const uiStore = useUiStore()
@@ -334,7 +335,7 @@ async function handleSaveAdd() {
       </div>
       <div class="d-flex ga-2 flex-wrap">
         <v-btn color="primary" variant="tonal" size="small" prepend-icon="mdi-plus" @click="showAddDialog = true">添加映射</v-btn>
-        <v-btn size="small" color="info" variant="tonal" prepend-icon="mdi-refresh" @click="loadedItems.clear(); store.loadMappings(true)">刷新</v-btn>
+        <v-btn size="small" color="info" variant="tonal" prepend-icon="mdi-refresh" :loading="store.isLoading" @click="loadedItems.clear(); store.loadMappings(true)">刷新</v-btn>
         <v-btn size="small" color="info" variant="tonal" prepend-icon="mdi-export" @click="handleExport">导出</v-btn>
         <v-btn size="small" color="primary" variant="tonal" prepend-icon="mdi-upload" @click="triggerImportFile">导入</v-btn>
         <input ref="importFileInput" type="file" accept=".json" @change="handleImportFile" class="d-none" />
@@ -373,10 +374,9 @@ async function handleSaveAdd() {
       <span class="text-caption text-medium-emphasis">{{ store.mappings.length }} / {{ store.total }}</span>
     </div>
 
-    <!-- 加载中 -->
-    <div v-if="store.isLoading && !store.mappings.length" class="text-center pa-8">
-      <v-progress-circular indeterminate color="primary" size="40" />
-      <p class="mt-3 text-medium-emphasis">加载中...</p>
+    <!-- 加载中：波浪点动画 -->
+    <div v-if="store.isLoading && !store.mappings.length" class="am-fade-in">
+      <LoadingBanner text="正在加载映射…" />
     </div>
 
     <!-- 映射卡片网格 - 与首页一致 -->
@@ -397,6 +397,9 @@ async function handleSaveAdd() {
             cover
             class="poster-rounded"
           >
+            <template #placeholder>
+              <v-skeleton-loader type="image" />
+            </template>
             <template #error>
               <div class="d-flex align-center justify-center fill-height bg-surface-variant">
                 <v-icon size="48" color="grey-lighten-1">mdi-link-variant</v-icon>

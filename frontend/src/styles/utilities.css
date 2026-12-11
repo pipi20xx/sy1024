@@ -15,6 +15,14 @@
   cursor: pointer;
 }
 
+/* content-visibility 渲染窗口化：长列表/卡片设置后，浏览器跳过视口外元素的布局与绘制，
+   显著降低超长列表的渲染开销（等效"轻量虚拟滚动"，且不影响可变高度）。
+   contain-intrinsic-size 给出占位估算高度，避免滚动条跳动。 */
+.am-cv-auto {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 150px;
+}
+
 @keyframes loading-slide {
   0% { transform: translateX(-100%); }
   50% { transform: translateX(150%); }

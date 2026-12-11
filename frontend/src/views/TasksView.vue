@@ -5,6 +5,7 @@ defineOptions({ name: 'TasksView' })
 import { getAvailableFonts } from '@/api/collectionPoster'
 import { api } from '@/api/client'
 import { useNotification, useConfirm } from '@/composables'
+import LoadingBanner from '@/components/common/LoadingBanner.vue'
 
 const { notify } = useNotification()
 const { confirm } = useConfirm()
@@ -521,10 +522,9 @@ function formatDate(d: string | null) {
       </div>
     </div>
 
-    <!-- 加载中 -->
-    <div v-if="isLoading && !tasks.length" class="text-center pa-8">
-      <v-progress-circular indeterminate color="primary" size="40" />
-      <p class="mt-3 text-medium-emphasis">加载中...</p>
+    <!-- 加载中：波浪点动画 -->
+    <div v-if="isLoading && !tasks.length" class="am-fade-in">
+      <LoadingBanner text="正在加载任务…" />
     </div>
 
     <!-- 任务卡片 -->

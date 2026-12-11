@@ -8,6 +8,7 @@ import { importCollectionZip } from '@/api/collections'
 import EmbyImportDialog from '@/components/collections/EmbyImportDialog.vue'
 import EmbyApplyAllDialog from '@/components/collections/EmbyApplyAllDialog.vue'
 import BatchPosterDialog from '@/components/collections/BatchPosterDialog.vue'
+import LoadingBanner from '@/components/common/LoadingBanner.vue'
 
 const store = useCollectionStore()
 const uiStore = useUiStore()
@@ -103,10 +104,9 @@ async function handleImport(event: Event) {
       class="mb-4"
     />
 
-    <!-- 加载中 -->
-    <div v-if="store.isLoading && !store.collections.length" class="text-center pa-8">
-      <v-progress-circular indeterminate color="primary" size="40" />
-      <p class="mt-3 text-medium-emphasis">加载中...</p>
+    <!-- 加载中：波浪点动画 -->
+    <div v-if="store.isLoading && !store.collections.length" class="am-fade-in">
+      <LoadingBanner text="正在加载合集…" />
     </div>
 
     <!-- 合集卡片网格 -->
@@ -121,6 +121,9 @@ async function handleImport(event: Event) {
             cover
             class="flex-grow-0 collection-poster-img"
           >
+            <template #placeholder>
+              <v-skeleton-loader type="image" />
+            </template>
             <template #error>
               <div class="d-flex align-center justify-center fill-height bg-surface-variant">
                 <v-icon size="48" color="grey-lighten-1">mdi-folder-image</v-icon>

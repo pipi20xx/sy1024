@@ -15,6 +15,7 @@ import DetailsTags from '@/components/details/DetailsTags.vue'
 import DetailsActions from '@/components/details/DetailsActions.vue'
 import DetailsEditModal from '@/components/details/DetailsEditModal.vue'
 import PatchNameModal from '@/components/details/PatchNameModal.vue'
+import LoadingBanner from '@/components/common/LoadingBanner.vue'
 import type { ItemType } from '@/types'
 
 const route = useRoute()
@@ -356,19 +357,18 @@ watch(bgmMenuOpen, (open) => {
       </v-tooltip>
     </div>
 
-    <!-- 加载中 -->
-    <div v-if="store.isLoading" class="loading-state d-flex flex-column justify-center align-center">
-      <v-progress-circular indeterminate color="primary" size="64" />
-      <p class="mt-4 text-medium-emphasis">加载详情...</p>
+    <!-- 加载中：波浪点动画 -->
+    <div v-if="store.isLoading" class="detail-loading am-fade-in">
+      <LoadingBanner text="正在加载详情…" />
     </div>
 
     <!-- 详情内容 -->
     <template v-else-if="store.itemDetails">
       <!-- 头部信息 + 海报 -->
-      <DetailsHeader />
+      <DetailsHeader class="am-fade-in" />
 
       <!-- 概览内容直接展示（不作为独立 tab） -->
-      <div class="mt-2">
+      <div class="mt-2 am-fade-in">
         <DetailsOverview />
       </div>
 
@@ -472,3 +472,12 @@ watch(bgmMenuOpen, (open) => {
     </div>
   </v-container>
 </template>
+
+<style scoped>
+.detail-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 60vh;
+}
+</style>

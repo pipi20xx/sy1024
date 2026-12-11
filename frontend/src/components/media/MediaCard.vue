@@ -31,6 +31,9 @@ function handleClick() {
     <!-- 海报图 -->
     <div class="poster-card__wrap">
       <v-img :src="posterUrl" :alt="title" cover class="poster-card__img poster-rounded">
+        <template #placeholder>
+          <v-skeleton-loader type="image" />
+        </template>
         <template #error>
           <div class="d-flex align-center justify-center fill-height bg-surface-variant">
             <v-icon size="48" color="grey-lighten-1">mdi-image-off-outline</v-icon>

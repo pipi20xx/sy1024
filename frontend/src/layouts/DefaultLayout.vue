@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted, defineAsyncComponent } from 'vue'
+import { ref, computed, onMounted, onUnmounted, watch, defineAsyncComponent, onErrorCaptured } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useThemeStore, useSystemStore, useDetailsStore, useUiStore, CARDS_PER_ROW_OPTIONS } from '@/stores'
 import { useNotification } from '@/composables'
 import { useGlassFixedShellBackplate } from '@/glass'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import LogTerminal from '@/components/common/LogTerminal.vue'
+import { TaskProgressPill } from '@/components/common'
 
 // 异步加载玻璃设置弹窗（three.js 渲染引擎较大，按需加载）
 const GlassSettingsDialog = defineAsyncComponent(() => import('@/glass/components/GlassSettingsDialog.vue'))
@@ -42,6 +43,19 @@ const themeStore = useThemeStore()
 const systemStore = useSystemStore()
 const uiStore = useUiStore()
 const { notify, state: notifyState } = useNotification()
+
+// --- 页面级错误边界：单个页面渲染/生命周期异常时兜底，避免整站白屏 ---
+const pageError = ref<Error | null>(null)
+onErrorCaptured((err, _instance, info) => {
+  console.error('[PageError]', info, err)
+  pageError.value = err instanceof Error ? err : new Error(String(err))
+  return false
+})
+function retryPage() {
+  pageError.value = null
+  router.go(0)
+}
+watch(() => route.fullPath, () => { pageError.value = null })
 
 const username = ref(localStorage.getItem('username') || 'admin')
 
@@ -404,10 +418,22 @@ onUnmounted(() => {
     <v-main class="layout-content-wrapper">
       <main class="layout-page-content">
         <section class="page-content-container">
-          <router-view v-slot="{ Component }">
-            <keep-alive :include="cachedViews">
-              <component :is="Component" />
-            </keep-alive>
+          <div
+            v-if="pageError"
+            class="d-flex flex-column align-center justify-center text-center pa-12"
+            style="min-height: 50vh"
+          >
+            <v-icon icon="mdi-alert-circle-outline" size="48" color="error" class="mb-3" />
+            <div class="text-h6 font-weight-medium mb-1">页面出错了</div>
+            <div class="text-body-2 text-medium-emphasis mb-4">{{ pageError.message }}</div>
+            <v-btn color="primary" prepend-icon="mdi-refresh" @click="retryPage">重试</v-btn>
+          </div>
+          <router-view v-else v-slot="{ Component }">
+            <transition name="page-fade" :css="!isACG">
+              <keep-alive :include="cachedViews">
+                <component :is="Component" />
+              </keep-alive>
+            </transition>
           </router-view>
         </section>
       </main>
@@ -425,6 +451,9 @@ onUnmounted(() => {
 
     <!-- 系统日志终端 -->
     <LogTerminal />
+
+    <!-- 全局长任务悬浮进度胶囊 -->
+    <TaskProgressPill />
 
     <!-- 确认对话框 -->
     <ConfirmDialog />

@@ -296,6 +296,9 @@ async function handleDelete() {
             cover
             class="mx-auto"
           >
+            <template #placeholder>
+              <v-skeleton-loader type="image" />
+            </template>
             <template #error>
               <div class="d-flex align-center justify-center fill-height bg-surface-variant">
                 <v-icon size="80" color="grey-lighten-1">mdi-account</v-icon>

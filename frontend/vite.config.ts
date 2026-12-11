@@ -52,22 +52,8 @@ export default defineConfig(({ command, mode }) => {
         },
         workbox: {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
-          runtimeCaching: [
-            {
-              urlPattern: /^https:\/\/.*/i,
-              handler: 'NetworkFirst',
-              options: {
-                cacheName: 'api-cache',
-                expiration: {
-                  maxEntries: 100,
-                  maxAgeSeconds: 60 * 60 * 24 * 7,
-                },
-                cacheableResponse: {
-                  statuses: [0, 200],
-                },
-              },
-            },
-          ],
+          // 只做静态资源预缓存 + SPA 导航回退，不运行时拦截 API / 图片请求：
+          // 否则后端慢或未就绪时，每个请求会先等网络超时再回落缓存，表现为启动卡顿。
         },
       }),
       isAnalyze && visualizer({ open: true, gzipSize: true, filename: 'dist/stats.html' }),
