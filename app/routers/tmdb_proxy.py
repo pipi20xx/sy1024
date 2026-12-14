@@ -38,6 +38,22 @@ _ALLOWED_ITEM_TYPES = frozenset({"movie", "tv", "season", "episode"})
 _IMG_TYPE_RE = re.compile(r"^(?:poster|fanart|logo|season-\d+|season-\d+-episode-\d+)$")
 _HEX_PATH_RE = re.compile(r"^/([0-9a-fA-F]+)\.jpg$")
 
+# Emby/StrmAssistant 导出的 override 日期是 .NET DateTime 字符串
+# （如 2026-09-08T00:00:00.0000000Z），真实 TMDB 的 *_date 是纯日期 "2026-09-08"。
+_TMDB_DATETIME_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$")
+
+
+def normalize_tmdb_dates(data: Any) -> Any:
+    """把 override 里的 .NET 日期时间串归一化成 TMDB 的 YYYY-MM-DD 日期串。"""
+    if isinstance(data, str):
+        match = _TMDB_DATETIME_RE.match(data)
+        return match.group(1) if match else data
+    if isinstance(data, dict):
+        return {key: normalize_tmdb_dates(value) for key, value in data.items()}
+    if isinstance(data, list):
+        return [normalize_tmdb_dates(item) for item in data]
+    return data
+
 
 # ---------------------------------------------------------------------------
 # 配置与日志
@@ -208,6 +224,7 @@ def rewrite_tmdb_urls(data: Union[Dict, List, Any], base_url: str) -> Any:
 
     绝对外链（http/https）与本地 hex 路径保持不变；patch 里写外链海报是常见用法。
     """
+    data = normalize_tmdb_dates(data)
     if isinstance(data, dict):
         images = data.get("images")
         if isinstance(images, dict):
@@ -1047,7 +1064,7 @@ async def _search_response(
         log_access(request, f"search-{item_type}", query, source="REMOTE", extra=f"lang={language} page={page}")
         # TMDB 的 search 结果里 poster_path/backdrop_path 是相对路径；这里原样返回，
         # 让客户端的 image_url(path, thumb=True) 能正常拼上 w342 缩略图前缀。
-        return data
+        return normalize_tmdb_dates(data)
     except Exception as e:
         log_access(request, f"search-{item_type}", query, source="ERROR", extra=str(e))
         raise HTTPException(status_code=502, detail=str(e))
