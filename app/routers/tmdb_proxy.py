@@ -418,7 +418,7 @@ def _inject_local_images_sync(
                 season["poster_path"] = _encoded(f"season-{sn}")
 
     episodes = data.get("episodes")
-    if isinstance(episodes, list) and forced_sn is None:
+    if isinstance(episodes, list) and (forced_sn is None or item_type == "season"):
         for ep in episodes:
             if not isinstance(ep, dict):
                 continue
@@ -451,6 +451,121 @@ async def inject_local_images(
         _inject_local_images_sync,
         data, item_type, str(tmdb_id), base_path or get_override_path(), forced_sn, forced_en,
     )
+
+
+# ---------------------------------------------------------------------------
+# TMDB 兼容补全：从本地 override 的季/集文件补齐 seasons / episodes
+# ---------------------------------------------------------------------------
+
+_SEASON_JSON_RE = re.compile(r"^season-(\d+)\.json$")
+_EPISODE_JSON_RE = re.compile(r"^season-(\d+)-episode-(\d+)\.json$")
+
+
+def _tv_override_dir(tmdb_id: str) -> str:
+    return os.path.join(get_override_path(), patch_store.dir_key_for("tv"), str(tmdb_id))
+
+
+def _build_seasons_from_override(tmdb_id: str) -> List[Dict[str, Any]]:
+    """用 override 里的 season-N.json 拼出 /tv/{id} 的 seasons 数组。
+
+    本地 override 的 series.json 由「更新元数据」字段映射写入，映射表里没有
+    seasons（季明细本来就单独存 season-N.json），因此模拟器要自己把各季
+    摘要汇总回 TV 详情，才能对齐真实 TMDB 的 /tv/{id} 结构。
+    """
+    tv_dir = _tv_override_dir(tmdb_id)
+    names = patch_store.list_dir(tv_dir)
+    seasons: List[Dict[str, Any]] = []
+    for name in names:
+        match = _SEASON_JSON_RE.match(name)
+        if not match:
+            continue
+        season_number = int(match.group(1))
+        season_data, _source, _patched = patch_store.load_metadata(
+            "season", tmdb_id, name, get_override_path()
+        )
+        if not isinstance(season_data, dict):
+            continue
+        episode_count = sum(
+            1 for n in names
+            if (em := _EPISODE_JSON_RE.match(n)) and int(em.group(1)) == season_number
+        )
+        sn = _as_int(season_data.get("season_number"))
+        seasons.append({
+            "air_date": season_data.get("air_date"),
+            "episode_count": episode_count or season_data.get("episode_count"),
+            "id": season_data.get("id"),
+            "name": season_data.get("name"),
+            "overview": season_data.get("overview"),
+            "poster_path": season_data.get("poster_path"),
+            "season_number": sn if sn is not None else season_number,
+            "vote_average": season_data.get("vote_average"),
+        })
+    seasons.sort(key=lambda s: _as_int(s.get("season_number")) or 0)
+    return seasons
+
+
+def _fill_tv_seasons_sync(data: Dict[str, Any], tmdb_id: str) -> bool:
+    """TV 详情缺 seasons 时，用本地 season-N.json 补上（P0）。"""
+    if isinstance(data.get("seasons"), list) and data["seasons"]:
+        return False
+    seasons = _build_seasons_from_override(tmdb_id)
+    if not seasons:
+        return False
+    data["seasons"] = seasons
+    data["number_of_seasons"] = len(seasons)
+    total_episodes = sum(_as_int(s.get("episode_count")) or 0 for s in seasons)
+    if total_episodes:
+        data["number_of_episodes"] = total_episodes
+    return True
+
+
+def _fill_season_episodes_sync(data: Dict[str, Any], tmdb_id: str, season_number: int) -> bool:
+    """季详情缺 episodes 时，用本地 season-N-episode-M.json 补上（P0）。"""
+    if isinstance(data.get("episodes"), list) and data["episodes"]:
+        return False
+    tv_dir = _tv_override_dir(tmdb_id)
+    names = patch_store.list_dir(tv_dir)
+    items: List[Tuple[int, str]] = []
+    for name in names:
+        match = _EPISODE_JSON_RE.match(name)
+        if match and int(match.group(1)) == int(season_number):
+            items.append((int(match.group(2)), name))
+    items.sort()
+    episodes: List[Dict[str, Any]] = []
+    for ep_no, name in items:
+        ep_data, _source, _patched = patch_store.load_metadata(
+            "episode", tmdb_id, name, get_override_path()
+        )
+        if not isinstance(ep_data, dict):
+            continue
+        if _as_int(ep_data.get("episode_number")) is None:
+            ep_data["episode_number"] = ep_no
+        if _as_int(ep_data.get("season_number")) is None:
+            ep_data["season_number"] = int(season_number)
+        episodes.append(ep_data)
+    if not episodes:
+        return False
+    episodes.sort(key=lambda e: _as_int(e.get("episode_number")) or 0)
+    data["episodes"] = episodes
+    return True
+
+
+async def _fill_tv_from_remote(data: Dict[str, Any], tmdb_id: str, lang: str) -> None:
+    """本地 override 缺的 TMDB 标准字段（translations / production_companies …）用远程补齐。
+
+    只补 data 里没有的顶层 key，不覆盖本地已经有的值。
+    """
+    if not _config_get("tmdb_proxy_fallback", True):
+        return
+    try:
+        remote = await _fetch_remote("tv", tmdb_id, lang)
+    except Exception:
+        remote = None
+    if not isinstance(remote, dict) or not remote:
+        return
+    for key, value in remote.items():
+        if key not in data and value is not None:
+            data[key] = value
 
 
 # ---------------------------------------------------------------------------
@@ -575,6 +690,16 @@ async def get_details_auto(
 
     if item_type == "tv" and epg_data:
         apply_episodegroup_to_tv(data, epg_data)
+
+    # 本地 override 的 series/season JSON 是「字段映射」生成的，没有 seasons/episodes
+    # 明细（真实 TMDB 的 /tv/{id} 与 /tv/{id}/season/{n} 都带）。这里从同目录的
+    # season-N.json / season-N-episode-M.json 补齐，不覆盖已有的（远程/剧集组）数据。
+    if item_type == "tv":
+        await asyncio.to_thread(_fill_tv_seasons_sync, data, tmdb_id)
+        if source == "LOCAL":
+            await _fill_tv_from_remote(data, tmdb_id, lang)
+    elif item_type == "season":
+        await asyncio.to_thread(_fill_season_episodes_sync, data, tmdb_id, real_sn)
 
     await inject_local_images(data, item_type, tmdb_id, forced_sn=real_sn, forced_en=real_en)
 
@@ -790,6 +915,74 @@ async def get_tv_episode(
     )
 
 
+async def _tmdb_extra_data(
+    path: str, language: str, params: Optional[Dict[str, Any]] = None
+) -> Optional[Dict[str, Any]]:
+    """请求 TMDB 的辅助端点（similar / episode_groups）；失败返回 None 由调用方降级。"""
+    service = getattr(globals, "service", None)
+    tmdb_service = getattr(service, "tmdb_metadata_service", None) if service else None
+    if tmdb_service is None:
+        return None
+    try:
+        data = await tmdb_service.fetch_tmdb_extra(path, lang=language, params=params)
+        return data if isinstance(data, dict) else None
+    except Exception as e:
+        log_audit("代理", "失败", f"TMDB 辅助端点 {path} 请求失败: {e}", level="WARN")
+        return None
+
+
+@router.get("/tmdb-mock/3/tv/{tv_id}/similar")
+async def get_tv_similar(tv_id: str, request: Request, language: Optional[str] = None, page: int = 1):
+    if not language:
+        language = _default_language()
+    data = await _tmdb_extra_data(f"/tv/{tv_id}/similar", language, {"page": page})
+    source = "REMOTE"
+    if data is None:
+        data = {"page": page, "results": [], "total_pages": 0, "total_results": 0}
+        source = "ERROR"
+    log_access(request, "tv-similar", tv_id, source=source)
+    return rewrite_tmdb_urls(data, _base_url(request))
+
+
+@router.get("/tmdb-mock/3/movie/{movie_id}/similar")
+async def get_movie_similar(movie_id: str, request: Request, language: Optional[str] = None, page: int = 1):
+    if not language:
+        language = _default_language()
+    data = await _tmdb_extra_data(f"/movie/{movie_id}/similar", language, {"page": page})
+    source = "REMOTE"
+    if data is None:
+        data = {"page": page, "results": [], "total_pages": 0, "total_results": 0}
+        source = "ERROR"
+    log_access(request, "movie-similar", movie_id, source=source)
+    return rewrite_tmdb_urls(data, _base_url(request))
+
+
+@router.get("/tmdb-mock/3/tv/{tv_id}/episode_groups")
+async def get_tv_episode_groups(tv_id: str, request: Request, language: Optional[str] = None):
+    if not language:
+        language = _default_language()
+    data = await _tmdb_extra_data(f"/tv/{tv_id}/episode_groups", language)
+    source = "REMOTE"
+    if data is None:
+        data = {"results": [], "id": _as_int(tv_id)}
+        source = "ERROR"
+    log_access(request, "tv-episode_groups", tv_id, source=source)
+    return rewrite_tmdb_urls(data, _base_url(request))
+
+
+@router.get("/tmdb-mock/3/tv/episode_group/{group_id}")
+async def get_tv_episode_group(group_id: str, request: Request, language: Optional[str] = None):
+    if not language:
+        language = _default_language()
+    data = await _tmdb_extra_data(f"/tv/episode_group/{group_id}", language)
+    source = "REMOTE"
+    if data is None:
+        data = {"groups": []}
+        source = "ERROR"
+    log_access(request, "tv-episode_group", group_id, source=source)
+    return rewrite_tmdb_urls(data, _base_url(request))
+
+
 @router.get("/tmdb-mock/3/person/{person_id}")
 async def get_person(person_id: str, request: Request, language: Optional[str] = None):
     if not language:
@@ -801,9 +994,12 @@ async def get_person(person_id: str, request: Request, language: Optional[str] =
         from sqlalchemy import select
 
         async with ActorsSessionLocal() as session:
-            stmt = select(Actor).where(Actor.tmdb_id == int(person_id))
+            stmt = select(Actor).where(Actor.tmdb_id == int(person_id)).order_by(Actor.id.asc())
             result = await session.execute(stmt)
-            actor = result.scalar_one_or_none()
+            # 同一 tmdb_id 可能有重复演员行（合并前），scalar_one_or_none 会直接抛错；
+            # 优先取带完整 metadata_json 的那一行，其余情况取第一条。
+            actors = result.scalars().all()
+            actor = next((a for a in actors if a.metadata_json), actors[0] if actors else None)
             if actor and actor.metadata_json:
                 data = json.loads(actor.metadata_json)
                 log_access(request, "person", person_id, source="LOCAL", extra=f"lang={language}")
@@ -849,7 +1045,9 @@ async def _search_response(
             item_type, query, lang=language, page=page
         )
         log_access(request, f"search-{item_type}", query, source="REMOTE", extra=f"lang={language} page={page}")
-        return rewrite_tmdb_urls(data, _base_url(request))
+        # TMDB 的 search 结果里 poster_path/backdrop_path 是相对路径；这里原样返回，
+        # 让客户端的 image_url(path, thumb=True) 能正常拼上 w342 缩略图前缀。
+        return data
     except Exception as e:
         log_access(request, f"search-{item_type}", query, source="ERROR", extra=str(e))
         raise HTTPException(status_code=502, detail=str(e))

@@ -286,6 +286,29 @@ class TmdbMetadataService:
             log_audit("元数据", "处理", f"TMDB Search Error ({item_type}): {e}", level="ERROR")
             return {"page": page, "results": [], "total_pages": 0, "total_results": 0}
 
+    async def fetch_tmdb_extra(
+        self,
+        path: str,
+        lang: str = "zh-CN",
+        params: Optional[Dict[str, Any]] = None,
+    ) -> Dict[str, Any]:
+        """请求 TMDB 的辅助端点（similar / episode_groups / episode_group）。
+
+        这些端点没有独立的元数据缓存，直接走与 fetch_tmdb_data 相同的共享客户端
+        和代理配置。调用方负责捕获异常并降级为空结构。
+        """
+        api_key = self.config_service.get('tmdb_api_key')
+        if not api_key:
+            raise ValueError("TMDB API Key 未配置")
+        query: Dict[str, Any] = {"api_key": api_key, "language": lang}
+        if params:
+            query.update(params)
+        proxy_url = self.config_service.get_proxy_url('tmdb')
+        client = await self._get_shared_client(proxy_url)
+        response = await client.get(f"{TMDB_BASE_URL}{path}", params=query, timeout=10.0)
+        response.raise_for_status()
+        return response.json()
+
     def _transform_releases(self, data: Dict[str, Any]) -> Dict[str, Any]:
         # Transform 'release_dates' structure to local 'releases' structure if needed
         results = data.get("release_dates", {}).get("results", [])
